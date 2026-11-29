@@ -40,6 +40,7 @@ input,textarea,select{width:100%;padding:12px;margin:7px 0;background:#111;color
 .cart-line,.admin-product{border-bottom:1px solid #555;padding:12px 0;text-align:right}
 .danger{background:#a33;color:white}
 footer{text-align:center;padding:25px;color:#bbb}
+.tracking-result{margin-top:15px;padding:15px;border:1px solid var(--gold);border-radius:10px;line-height:2}
 </style>
 </head>
 <body>
@@ -49,6 +50,7 @@ footer{text-align:center;padding:25px;color:#bbb}
  <nav>
   <a href="#home">الرئيسية</a>
   <a href="#productsSection">منتجاتنا</a>
+  <a href="#trackOrder">متابعة الطلب</a>
   <a href="#shoppingCart">السلة</a>
  </nav>
 </header>
@@ -64,6 +66,16 @@ footer{text-align:center;padding:25px;color:#bbb}
 <h2 class="section-title" id="productsSection">اكتشف منتجاتنا</h2>
 <div id="loading" style="text-align:center">جاري تحميل المنتجات...</div>
 <div class="products" id="products"></div>
+
+<!-- متابعة الطلب -->
+<section class="panel" id="trackOrder">
+ <h2 class="section-title">تابع طلبك</h2>
+ <p>اكتب كود المتابعة الذي وصلك على واتساب لمعرفة حالة طلبك.</p>
+ <input id="trackingCode" placeholder="مثال: ALY-XXXX-XXXX" dir="ltr" autocomplete="off">
+ <button id="trackButton" onclick="trackOrder()">عرض حالة الطلب</button>
+ <div id="trackingResult" class="hidden" aria-live="polite"></div>
+ <p class="small">كود المتابعة موجود في رسالة تأكيد الطلب على واتساب.</p>
+</section>
 
 <section class="panel" id="shoppingCart">
  <h2 class="section-title">سلة مشترياتك</h2>
@@ -155,6 +167,63 @@ function safe(v){
 function makeOrderNumber(){
  return "ALY-"+Date.now().toString(36).toUpperCase()+"-"+
  Math.random().toString(36).slice(2,6).toUpperCase();
+}
+
+/* متابعة الطلب */
+async function trackOrder(){
+ const input=document.getElementById("trackingCode");
+ const button=document.getElementById("trackButton");
+ const result=document.getElementById("trackingResult");
+
+ const code=input.value.trim().toUpperCase();
+
+ result.classList.remove("hidden");
+ result.textContent="";
+
+ if(!/^ALY-[A-Z0-9-]+$/.test(code)){
+  result.textContent="من فضلك اكتب كود متابعة صحيح يبدأ بـ ALY-";
+  return;
+ }
+
+ button.disabled=true;
+ button.textContent="جاري البحث...";
+ result.textContent="جاري البحث عن طلبك...";
+
+ try{
+  const {data,error}=await db.rpc("track_order",{
+   p_tracking_code:code
+  });
+
+  if(error){
+   console.error(error);
+   result.textContent="حدث خطأ أثناء البحث. حاول مرة أخرى.";
+   return;
+  }
+
+  if(!data||data.length===0){
+   result.textContent="لم يتم العثور على طلب بهذا الكود. راجع الكود وحاول مرة أخرى.";
+   return;
+  }
+
+  const status=data[0].status;
+  const messages={
+   "جديد":"تم استلام طلبك بنجاح.",
+   "جاري التجهيز":"طلبك جاري تجهيزه الآن.",
+   "تم التسليم":"تم تسليم طلبك بنجاح."
+  };
+
+  result.innerHTML=
+   '<h3 style="color:#d9b65c">تم العثور على طلبك</h3>'+
+   '<p>حالة الطلب: <strong style="color:#d9b65c">'+safe(status)+'</strong></p>'+
+   '<p>'+safe(messages[status]||"حالة طلبك: "+status)+'</p>';
+
+ }catch(error){
+  console.error(error);
+  result.textContent="تعذر الاتصال. حاول مرة أخرى.";
+ }finally{
+  button.disabled=false;
+  button.textContent="عرض حالة الطلب";
+ }
 }
 
 async function loadProducts(){
@@ -526,50 +595,4 @@ async function loadOrders(){
    <p style="color:#d9b65c;font-weight:bold">رقم المتابعة: ${safe(trackingNumber)}</p>
    <p>العميل: ${safe(o.customer_name)}</p>
    <p>الهاتف: ${safe(o.customer_phone)}</p>
-   <p>التاريخ: ${safe(date)}</p>
-   <p>${items.map(p=>
-    safe(p.name)+" × "+safe(p.quantity)+" - "+safe(p.price)+" جنيه"+
-    (p.customization?" ("+safe(p.customization)+")":"")
-   ).join("<br>")}</p>
-   <p>ملاحظات الطلب: ${safe(o.customization||"لا يوجد")}</p>
-   <h3>الإجمالي: ${Number(o.total)} جنيه</h3>
-   <label>حالة الطلب</label>
-   <select onchange="updateOrderStatus(${Number(o.id)},this.value)">
-    <option value="جديد" ${o.status==="جديد"?"selected":""}>جديد</option>
-    <option value="جاري التجهيز" ${o.status==="جاري التجهيز"?"selected":""}>جاري التجهيز</option>
-    <option value="تم التسليم" ${o.status==="تم التسليم"?"selected":""}>تم التسليم</option>
-   </select>
-  </div>`;
- }).join("");
-}
-
-async function updateOrderStatus(id,status){
- if(!["جديد","جاري التجهيز","تم التسليم"].includes(status))return;
-
- const {error}=await db.from("orders").update({status}).eq("id",id);
-
- if(error){
-  alert("تعذر تحديث حالة الطلب.");
-  return;
- }
-
- alert("تم تحديث حالة الطلب.");
-}
-
-async function checkAdminSession(){
- const {data}=await db.auth.getSession();
-
- if(data.session&&data.session.user.id===OWNER_ID){
-  document.getElementById("loginBox").classList.add("hidden");
-  document.getElementById("adminPanel").classList.remove("hidden");
-  loadAdminProducts();
-  loadOrders();
- }
-}
-
-loadProducts();
-checkAdminSession();
-</script>
-</body>
-                                                               </html>
- 
+   <p
