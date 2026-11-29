@@ -639,7 +639,31 @@ async function loadOrders(){
    console.erro
 
 r(error);
-   box.textContent="حدث خطأ أثناء تحميل الطلبات.";
+   box.textContent="تعذر تحميل الطلبات. تأكد من تسجيل الدخول.";
+   return;
+  }
+
+  box.innerHTML=(data||[]).map(o=>`
+   <div class="order">
+    <h3>طلب رقم ${safe(o.id)}</h3>
+    <p>العميل: ${safe(o.customer_name)}</p>
+    <p>الهاتف: ${safe(o.customer_phone)}</p>
+    <p>المنتجات: ${safe(JSON.stringify(o.items||[]))}</p>
+    <p>الإجمالي: ${Number(o.total)||0} جنيه</p>
+    <p>التفاصيل: ${safe(o.customization||"لا توجد")}</p>
+    <label>حالة الطلب</label>
+    <select id="status-${safe(o.id)}">
+     <option value="جديد" ${o.status==="جديد"?"selected":""}>جديد</option>
+     <option value="جاري التجهيز" ${o.status==="جاري التجهيز"?"selected":""}>جاري التجهيز</option>
+     <option value="تم التسليم" ${o.status==="تم التسليم"?"selected":""}>تم التسليم</option>
+    </select>
+    <button onclick="updateOrderStatus('${safe(o.id)}')">حفظ الحالة</button>
+   </div>
+  `).join("")||"لا توجد طلبات لحد الآن.";
+
+ }catch(error){
+  console.error(error);
+  box.textContent="حدث خطأ أثناء تحميل الطلبات.";
  }
 }
 
