@@ -1,0 +1,68 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>متجر اليوسف</title>
+<style>
+body{margin:0;background:#111;color:white;font-family:Arial}
+header{text-align:center;padding:25px;background:#1b1b1b;border-bottom:2px solid #c9a447}
+h1,h2,h3{color:#d9b65c}
+.products{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;padding:15px}
+.card,.order{background:#242424;border:1px solid #a88637;border-radius:12px;padding:15px;text-align:center}
+button{background:#d5b45c;border:0;border-radius:8px;padding:12px;font-weight:bold;cursor:pointer}
+.card button{width:100%}
+input,textarea{width:95%;padding:12px;margin:7px 0;background:#111;color:white;border:1px solid #c9a447;border-radius:7px}
+.order{margin:15px}
+</style>
+</head>
+<body>
+<header>
+<h1>اليوسف</h1>
+<h3>للهاند ميد والريزن والكونكريت</h3>
+<p>شغل على ذوقك والسعر مش هنختلف</p>
+</header>
+<h2 style="text-align:center">منتجاتنا</h2>
+<div class="products" id="products"></div>
+<div class="order">
+<h2>سلة مشترياتك</h2>
+<div id="cart">السلة فارغة</div>
+<h3>الإجمالي: <span id="total">0</span> جنيه</h3>
+<h2>بيانات الطلب</h2>
+<input id="name" placeholder="اسمك">
+<input id="phone" placeholder="رقم تليفونك">
+<textarea id="color" placeholder="اللون أو التصميم أو طلب خاص"></textarea>
+<button onclick="sendOrder()">اطلب عبر واتساب</button>
+</div>
+<script>
+const products=[
+["فانوس كبير",200],["فانوس صغير",150],
+["ميدالية حرف",50],["ميدالية صورة",60],
+["مبخرة",120],["دلاية عربية",300],
+["طفاية",100],["كوستر عروسة",300]
+];
+let cart=[];
+document.getElementById("products").innerHTML=products.map((p,i)=>`
+<div class="card"><h3>${p[0]}</h3><p>${p[1]} جنيه</p>
+<button onclick="add(${i})">أضف للسلة</button></div>`).join("");
+function add(i){cart.push(products[i]);show();}
+function show(){
+let total=cart.reduce((s,p)=>s+p[1],0);
+document.getElementById("cart").innerHTML=cart.map(p=>p[0]+" - "+p[1]+" جنيه").join("<br>")||"السلة فارغة";
+document.getElementById("total").textContent=total;
+}
+function sendOrder(){
+if(!cart.length){alert("أضف منتجاً أولاً");return;}
+let name=document.getElementById("name").value.trim();
+let phone=document.getElementById("phone").value.trim();
+if(!name||!phone){alert("اكتب الاسم ورقم الهاتف");return;}
+let total=cart.reduce((s,p)=>s+p[1],0);
+let msg="طلب من متجر اليوسف\nالاسم: "+name+"\nالهاتف: "+phone+"\n"+
+cart.map(p=>p[0]+" - "+p[1]+" جنيه").join("\n")+
+"\nالإجمالي: "+total+" جنيه\nاللون أو الطلب الخاص: "+document.getElementById("color").value;
+location.href="https://wa.me/201035846724?text="+encodeURIComponent(msg);
+}
+</script>
+</body>
+</html>
