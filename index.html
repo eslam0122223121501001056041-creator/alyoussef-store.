@@ -637,3 +637,35 @@ async function loadOrders(){
 
   if(error){
    console.erro
+
+r(error);
+   box.textContent="حدث خطأ أثناء تحميل الطلبات.";
+ }
+}
+
+/* تحديث حالة الطلب */
+async function updateOrderStatus(id){
+ const select=document.getElementById("status-"+id);
+ if(!select)return;
+
+ const {error}=await db.from("orders").update({
+  status:select.value
+ }).eq("id",id);
+
+ if(error){
+  console.error(error);
+  alert("تعذر تحديث حالة الطلب.");
+  return;
+ }
+
+ alert("تم تحديث حالة الطلب.");
+ loadOrders();
+}
+
+/* تشغيل الموقع */
+loadProducts();
+renderCart();
+
+</script>
+</body>
+</html>
