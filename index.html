@@ -314,34 +314,106 @@ async function loadAdminProducts(){
    <button class="danger" onclick="deleteProduct(${Number(p.id)})">حذف</button>
   </div>`).join("")||"لا توجد منتجات.";
 }
+
+/* حفظ المنتج - مع إظهار رسالة الخطأ الحقيقية */
 async function saveProduct(){
  const name=document.getElementById("productName").value.trim();
  const price=Number(document.getElementById("productPrice").value);
  const description=document.getElementById("productDescription").value.trim();
  const file=document.getElementById("productImage").files[0];
  const msg=document.getElementById("productMessage");
- if(!name||!Number.isFinite(price)||price<0){msg.textContent="اكتب اسم المنتج وسعراً صحيحاً.";return;}
- msg.textContent="جاري الحفظ...";let imageUrl=null;
+
+ if(!name||!Number.isFinite(price)||price<0){
+  msg.textContent="اكتب اسم المنتج وسعراً صحيحاً.";
+  return;
+ }
+
+ msg.textContent="جاري فحص تسجيل الدخول...";
+ let imageUrl=null;
+
  try{
+  const {data:sessionData,error:sessionError}=await db.auth.getSession();
+
+  if(sessionError){
+   msg.textContent="خطأ في جلسة الدخول: "+sessionError.message;
+   return;
+  }
+
+  if(!sessionData.session){
+   msg.textContent="انتهت جلسة الإدارة. سجل الدخول مرة أخرى.";
+   return;
+  }
+
+  if(sessionData.session.user.id!==OWNER_ID){
+   msg.textContent="الحساب الحالي غير مصرح له بإدارة المنتجات.";
+   return;
+  }
+
   if(file){
-   if(file.size>5*1024*1024){msg.textContent="حجم الصورة يجب ألا يتجاوز 5 ميجا.";return;}
+   if(file.size>5*1024*1024){
+    msg.textContent="حجم الصورة يجب ألا يتجاوز 5 ميجا.";
+    return;
+   }
+
    const ext=(file.name.split(".").pop()||"jpg").toLowerCase();
    const path=Date.now()+"-"+Math.random().toString(36).slice(2)+"."+ext;
-   const {error:uploadError}=await db.storage.from("product-images").upload(path,file,{upsert:false});
-   if(uploadError){console.error(uploadError);msg.textContent="فشل رفع الصورة. تأكد من نوعها وحجمها.";return;}
-   imageUrl=db.storage.from("product-images").getPublicUrl(path).data.publicUrl;
+
+   msg.textContent="جاري رفع الصورة...";
+
+   const {error:uploadError}=await db.storage
+    .from("product-images")
+    .upload(path,file,{upsert:false});
+
+   if(uploadError){
+    console.error("Upload error:",uploadError);
+    msg.textContent="خطأ رفع الصورة: "+uploadError.message;
+    return;
+   }
+
+   imageUrl=db.storage
+    .from("product-images")
+    .getPublicUrl(path).data.publicUrl;
   }
+
+  msg.textContent="جاري حفظ المنتج...";
+
   let result;
+
   if(editingId!==null){
-   const updateData={name,price,description};if(imageUrl)updateData.image=imageUrl;
-   result=await db.from("products").update(updateData).eq("id",editingId);
+   const updateData={name,price,description};
+   if(imageUrl) updateData.image=imageUrl;
+
+   result=await db.from("products")
+    .update(updateData)
+    .eq("id",editingId)
+    .select();
   }else{
-   result=await db.from("products").insert([{name,price,description,image:imageUrl}]);
+   result=await db.from("products")
+    .insert([{name,price,description,image:imageUrl}])
+    .select();
   }
-  if(result.error){console.error(result.error);msg.textContent="تعذر حفظ المنتج. راجع صلاحيات قاعدة البيانات.";return;}
-  msg.textContent="تم حفظ المنتج بنجاح.";cancelEdit();await loadProducts();await loadAdminProducts();
- }catch(error){console.error(error);msg.textContent="حدث خطأ أثناء حفظ المنتج.";}
+
+  if(result.error){
+   console.error("Save product error:",result.error);
+   msg.textContent=
+    "سبب الخطأ: "+result.error.message+
+    (result.error.code?" | الكود: "+result.error.code:"")+
+    (result.error.details?" | التفاصيل: "+result.error.details:"")+
+    (result.error.hint?" | الحل المقترح: "+result.error.hint:"");
+   return;
+  }
+
+  msg.textContent="تم حفظ المنتج بنجاح.";
+  cancelEdit();
+  await loadProducts();
+  await loadAdminProducts();
+
+ }catch(error){
+  console.error("Unexpected error:",error);
+  msg.textContent="خطأ غير متوقع: "+(error.message||String(error));
+ }
 }
+
 function editProduct(id){
  const p=products.find(x=>Number(x.id)===Number(id));if(!p)return;
  editingId=p.id;
