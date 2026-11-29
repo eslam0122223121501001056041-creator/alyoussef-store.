@@ -1,68 +1,361 @@
-
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>متجر اليوسف</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-body{margin:0;background:#111;color:white;font-family:Arial}
-header{text-align:center;padding:25px;background:#1b1b1b;border-bottom:2px solid #c9a447}
+*{box-sizing:border-box}
+body{margin:0;background:#111;color:#fff;font-family:Arial,sans-serif}
+header{text-align:center;padding:25px 12px;background:#1b1b1b;border-bottom:2px solid #c9a447}
 h1,h2,h3{color:#d9b65c}
-.products{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;padding:15px}
-.card,.order{background:#242424;border:1px solid #a88637;border-radius:12px;padding:15px;text-align:center}
-button{background:#d5b45c;border:0;border-radius:8px;padding:12px;font-weight:bold;cursor:pointer}
-.card button{width:100%}
-input,textarea{width:95%;padding:12px;margin:7px 0;background:#111;color:white;border:1px solid #c9a447;border-radius:7px}
-.order{margin:15px}
+header h1{font-size:34px;margin:5px}
+.products{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:13px;padding:15px}
+.card,.panel{background:#242424;border:1px solid #a88637;border-radius:12px;padding:14px;text-align:center}
+.card img{width:100%;height:145px;object-fit:cover;border-radius:8px;background:#171717}
+.card h3{min-height:24px}
+button{background:#d5b45c;color:#111;border:0;border-radius:8px;padding:11px 14px;font-weight:bold;cursor:pointer;margin:4px}
+button.danger{background:#a33;color:white}
+input,textarea{width:100%;padding:12px;margin:7px 0;background:#111;color:white;border:1px solid #c9a447;border-radius:7px}
+.panel{margin:15px}
+.small{font-size:13px;color:#ccc}
+#adminPanel{display:none}
+#cart{line-height:2}
+hr{border-color:#665326}
+footer{text-align:center;padding:20px;color:#c9a447}
 </style>
 </head>
 <body>
+
 <header>
 <h1>اليوسف</h1>
 <h3>للهاند ميد والريزن والكونكريت</h3>
 <p>شغل على ذوقك والسعر مش هنختلف</p>
 </header>
+
 <h2 style="text-align:center">منتجاتنا</h2>
-<div class="products" id="products"></div>
-<div class="order">
+<div class="products" id="products">جاري تحميل المنتجات...</div>
+
+<div class="panel">
 <h2>سلة مشترياتك</h2>
 <div id="cart">السلة فارغة</div>
 <h3>الإجمالي: <span id="total">0</span> جنيه</h3>
+<hr>
 <h2>بيانات الطلب</h2>
-<input id="name" placeholder="اسمك">
-<input id="phone" placeholder="رقم تليفونك">
-<textarea id="color" placeholder="اللون أو التصميم أو طلب خاص"></textarea>
+<input id="customerName" placeholder="اسمك">
+<input id="customerPhone" placeholder="رقم تليفونك">
+<textarea id="customerColor" placeholder="اللون أو التصميم أو أي طلب خاص"></textarea>
 <button onclick="sendOrder()">اطلب عبر واتساب</button>
 </div>
+
+<div class="panel">
+<button onclick="showLogin()">دخول صاحب المتجر</button>
+
+<div id="loginPanel" style="display:none">
+<h2>تسجيل دخول الإدارة</h2>
+<input id="adminEmail" type="email" placeholder="البريد الإلكتروني">
+<input id="adminPassword" type="password" placeholder="كلمة المرور">
+<button onclick="login()">دخول</button>
+<p class="small">بيانات الدخول خاصة بصاحب المتجر فقط.</p>
+</div>
+</div>
+
+<div class="panel" id="adminPanel">
+<h2>لوحة تحكم متجر اليوسف</h2>
+<button onclick="logout()">تسجيل الخروج</button>
+<hr>
+<h3 id="formTitle">إضافة منتج جديد</h3>
+<input id="productName" placeholder="اسم المنتج">
+<input id="productPrice" type="number" min="0" placeholder="السعر بالجنيه">
+<textarea id="productDescription" placeholder="وصف المنتج"></textarea>
+<label>صورة المنتج</label>
+<input id="productImage" type="file" accept="image/jpeg,image/png,image/webp">
+<input id="editId" type="hidden">
+<button onclick="saveProduct()">حفظ المنتج</button>
+<button onclick="clearForm()">إلغاء التعديل</button>
+<p id="adminMessage" class="small"></p>
+<hr>
+<h3>إدارة المنتجات</h3>
+<div id="adminProducts"></div>
+</div>
+
+<footer>متجر اليوسف - شغل هاند ميد على ذوقك</footer>
+
 <script>
-const products=[
-["فانوس كبير",200],["فانوس صغير",150],
-["ميدالية حرف",50],["ميدالية صورة",60],
-["مبخرة",120],["دلاية عربية",300],
-["طفاية",100],["كوستر عروسة",300]
-];
-let cart=[];
-document.getElementById("products").innerHTML=products.map((p,i)=>`
-<div class="card"><h3>${p[0]}</h3><p>${p[1]} جنيه</p>
-<button onclick="add(${i})">أضف للسلة</button></div>`).join("");
-function add(i){cart.push(products[i]);show();}
-function show(){
-let total=cart.reduce((s,p)=>s+p[1],0);
-document.getElementById("cart").innerHTML=cart.map(p=>p[0]+" - "+p[1]+" جنيه").join("<br>")||"السلة فارغة";
-document.getElementById("total").textContent=total;
+const SUPABASE_URL = "https://crukgbzlbbkcvotyxlrf.supabase.co";
+const SUPABASE_KEY = "sb_publishable_zJVYm9EVvFzS50TXZXEyWw_q_-MUIU5";
+const OWNER_ID = "0dcb84a3-302a-4781-b810-48eeaa702a96";
+const WHATSAPP = "201035846724";
+
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let products = [];
+let cart = {};
+
+function safe(value){
+ return String(value ?? "").replace(/[&<>"']/g, c => ({
+  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ }[c]));
 }
+
+async function loadProducts(){
+ const {data,error} = await db.from("products")
+  .select("*").order("id",{ascending:true});
+
+ if(error){
+  document.getElementById("products").textContent =
+   "تعذر تحميل المنتجات. راجع اتصال قاعدة البيانات.";
+  return;
+ }
+ products = data || [];
+ renderProducts();
+ renderAdminProducts();
+}
+
+function renderProducts(){
+ const box = document.getElementById("products");
+ if(!products.length){
+  box.textContent = "لا توجد منتجات حاليًا.";
+  return;
+ }
+ box.innerHTML = products.map(p => `
+  <div class="card">
+   ${p.image_url ? `<img src="${safe(p.image_url)}" alt="${safe(p.name)}">` : ""}
+   <h3>${safe(p.name)}</h3>
+   <p>${Number(p.price)} جنيه</p>
+   <p class="small">${safe(p.description || "")}</p>
+   <button onclick="addToCart(${Number(p.id)})">أضف للسلة</button>
+  </div>
+ `).join("");
+}
+
+function addToCart(id){
+ const p = products.find(x => x.id === id);
+ if(!p) return;
+ if(!cart[id]) cart[id] = {product:p,qty:0};
+ cart[id].qty++;
+ renderCart();
+}
+
+function changeQty(id,amount){
+ if(!cart[id]) return;
+ cart[id].qty += amount;
+ if(cart[id].qty <= 0) delete cart[id];
+ renderCart();
+}
+
+function renderCart(){
+ const items = Object.values(cart);
+ const box = document.getElementById("cart");
+ if(!items.length){
+  box.textContent = "السلة فارغة";
+ }else{
+  box.innerHTML = items.map(item => `
+   <div>
+    ${safe(item.product.name)} -
+    ${Number(item.product.price)} جنيه
+    × ${item.qty}
+    <button onclick="changeQty(${Number(item.product.id)},1)">+</button>
+    <button onclick="changeQty(${Number(item.product.id)},-1)">-</button>
+   </div>
+  `).join("");
+ }
+ const total = items.reduce((sum,item) =>
+  sum + Number(item.product.price) * item.qty,0);
+ document.getElementById("total").textContent = total;
+}
+
 function sendOrder(){
-if(!cart.length){alert("أضف منتجاً أولاً");return;}
-let name=document.getElementById("name").value.trim();
-let phone=document.getElementById("phone").value.trim();
-if(!name||!phone){alert("اكتب الاسم ورقم الهاتف");return;}
-let total=cart.reduce((s,p)=>s+p[1],0);
-let msg="طلب من متجر اليوسف\nالاسم: "+name+"\nالهاتف: "+phone+"\n"+
-cart.map(p=>p[0]+" - "+p[1]+" جنيه").join("\n")+
-"\nالإجمالي: "+total+" جنيه\nاللون أو الطلب الخاص: "+document.getElementById("color").value;
-location.href="https://wa.me/201035846724?text="+encodeURIComponent(msg);
+ const items = Object.values(cart);
+ if(!items.length){alert("أضف منتجًا للسلة أولًا");return;}
+
+ const name = document.getElementById("customerName").value.trim();
+ const phone = document.getElementById("customerPhone").value.trim();
+ const color = document.getElementById("customerColor").value.trim();
+
+ if(!name || !phone){
+  alert("اكتب الاسم ورقم الهاتف");
+  return;
+ }
+
+ const total = items.reduce((sum,item) =>
+  sum + Number(item.product.price) * item.qty,0);
+
+ const details = items.map(item =>
+  `${item.product.name} - الكمية ${item.qty} - ${Number(item.product.price)*item.qty} جنيه`
+ ).join("\n");
+
+ const msg = `طلب من متجر اليوسف\nالاسم: ${name}\nالهاتف: ${phone}\n${details}\nالإجمالي: ${total} جنيه\nاللون أو الطلب الخاص: ${color}`;
+
+ window.open("https://wa.me/"+WHATSAPP+"?text="+encodeURIComponent(msg),"_blank");
 }
+
+function showLogin(){
+ document.getElementById("loginPanel").style.display = "block";
+}
+
+async function login(){
+ const email = document.getElementById("adminEmail").value.trim();
+ const password = document.getElementById("adminPassword").value;
+ const msg = document.getElementById("adminMessage");
+
+ if(!email || !password){
+  msg.textContent = "اكتب البريد الإلكتروني وكلمة المرور.";
+  return;
+ }
+
+ const {data,error} = await db.auth.signInWithPassword({email,password});
+ if(error){
+  msg.textContent = "تعذر تسجيل الدخول: " + error.message;
+  return;
+ }
+
+ if(data.user.id !== OWNER_ID){
+  await db.auth.signOut();
+  msg.textContent = "هذا الحساب غير مصرح له بإدارة المتجر.";
+  return;
+ }
+
+ document.getElementById("adminPanel").style.display = "block";
+ document.getElementById("loginPanel").style.display = "none";
+ msg.textContent = "تم تسجيل الدخول.";
+ renderAdminProducts();
+}
+
+async function logout(){
+ await db.auth.signOut();
+ document.getElementById("adminPanel").style.display = "none";
+ document.getElementById("loginPanel").style.display = "none";
+}
+
+function clearForm(){
+ document.getElementById("productName").value = "";
+ document.getElementById("productPrice").value = "";
+ document.getElementById("productDescription").value = "";
+ document.getElementById("productImage").value = "";
+ document.getElementById("editId").value = "";
+ document.getElementById("formTitle").textContent = "إضافة منتج جديد";
+}
+
+function renderAdminProducts(){
+ const box = document.getElementById("adminProducts");
+ if(!box) return;
+ box.innerHTML = products.map(p => `
+  <div class="card">
+   <strong>${safe(p.name)}</strong>
+   <p>${Number(p.price)} جنيه</p>
+   <button onclick="editProduct(${Number(p.id)})">تعديل</button>
+   <button class="danger" onclick="deleteProduct(${Number(p.id)})">حذف</button>
+  </div>
+ `).join("");
+}
+
+function editProduct(id){
+ const p = products.find(x => x.id === id);
+ if(!p) return;
+ document.getElementById("editId").value = p.id;
+ document.getElementById("productName").value = p.name;
+ document.getElementById("productPrice").value = p.price;
+ document.getElementById("productDescription").value = p.description || "";
+ document.getElementById("formTitle").textContent = "تعديل المنتج";
+ window.scrollTo({top:document.getElementById("adminPanel").offsetTop,behavior:"smooth"});
+}
+
+async function saveProduct(){
+ const msg = document.getElementById("adminMessage");
+ const name = document.getElementById("productName").value.trim();
+ const price = Number(document.getElementById("productPrice").value);
+ const description = document.getElementById("productDescription").value.trim();
+ const editId = document.getElementById("editId").value;
+ const file = document.getElementById("productImage").files[0];
+
+ if(!name || !Number.isFinite(price) || price < 0){
+  msg.textContent = "اكتب اسم المنتج وسعرًا صحيحًا.";
+  return;
+ }
+
+ const {data:sessionData} = await db.auth.getUser();
+ if(!sessionData.user || sessionData.user.id !== OWNER_ID){
+  msg.textContent = "سجل دخول صاحب المتجر أولًا.";
+  return;
+ }
+
+ let imageUrl = null;
+ if(file){
+  if(file.size > 5 * 1024 * 1024){
+   msg.textContent = "حجم الصورة يجب ألا يزيد عن 5 ميجابايت.";
+   return;
+  }
+  if(!["image/jpeg","image/png","image/webp"].includes(file.type)){
+   msg.textContent = "الصورة يجب أن تكون JPG أو PNG أو WEBP.";
+   return;
+  }
+
+  const fileName = Date.now() + "-" + file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+  const {error:uploadError} = await db.storage.from("product-images")
+   .upload(fileName,file);
+
+  if(uploadError){
+   msg.textContent = "خطأ رفع الصورة: " + uploadError.message;
+   return;
+  }
+  const {data:urlData} = db.storage.from("product-images").getPublicUrl(fileName);
+  imageUrl = urlData.publicUrl;
+ }
+
+ const record = {name,price,description};
+ if(imageUrl) record.image_url = imageUrl;
+
+ let result;
+ if(editId){
+  result = await db.from("products").update(record).eq("id",Number(editId));
+ }else{
+  result = await db.from("products").insert(record);
+ }
+
+ if(result.error){
+  msg.textContent = "تعذر حفظ المنتج: " + result.error.message;
+  return;
+ }
+
+ msg.textContent = "تم حفظ المنتج بنجاح.";
+ clearForm();
+ await loadProducts();
+}
+
+async function deleteProduct(id){
+ if(!confirm("هل تريد حذف هذا المنتج؟")) return;
+
+ const {data:sessionData} = await db.auth.getUser();
+ if(!sessionData.user || sessionData.user.id !== OWNER_ID){
+  alert("سجل دخول صاحب المتجر أولًا.");
+  return;
+ }
+
+ const {error} = await db.from("products").delete().eq("id",id);
+ if(error){
+  alert("تعذر الحذف: " + error.message);
+  return;
+ }
+ delete cart[id];
+ renderCart();
+ await loadProducts();
+}
+
+db.auth.getSession().then(({data}) => {
+ if(data.session && data.session.user.id === OWNER_ID){
+  document.getElementById("adminPanel").style.display = "block";
+ }
+});
+
+db.auth.onAuthStateChange((_event,session) => {
+ if(session && session.user.id === OWNER_ID){
+  document.getElementById("adminPanel").style.display = "block";
+ }
+});
+
+loadProducts();
 </script>
 </body>
 </html>
