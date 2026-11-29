@@ -18,6 +18,7 @@ header a{color:var(--gold);text-decoration:none;margin:8px}
 .hero p{line-height:1.9;color:#eee}
 button{background:var(--gold);color:#111;border:0;border-radius:8px;padding:11px 16px;font-weight:bold;cursor:pointer;margin:4px}
 button:hover{filter:brightness(1.1)}
+button:disabled{opacity:.6;cursor:not-allowed}
 input,textarea,select{width:100%;padding:12px;margin:7px 0;background:#111;color:white;border:1px solid #a88637;border-radius:7px}
 .section-title{text-align:center;color:var(--gold);margin:28px 0 12px}
 .products{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:14px;padding:15px}
@@ -133,6 +134,7 @@ let cart=[];
 let editingId=null;
 let selectedProduct=null;
 let selectedColor="";
+
 const colorOptions=[
  {name:"أحمر",value:"#c62828"},
  {name:"أزرق",value:"#1565c0"},
@@ -146,8 +148,13 @@ const colorOptions=[
 
 function safe(v){
  return String(v??"").replace(/[&<>"']/g,c=>({
- "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
  }[c]));
+}
+
+function makeOrderNumber(){
+ return "ALY-"+Date.now().toString(36).toUpperCase()+"-"+
+ Math.random().toString(36).slice(2,6).toUpperCase();
 }
 
 async function loadProducts(){
@@ -155,7 +162,8 @@ async function loadProducts(){
  const {data,error}=await db.from("products").select("*").order("id");
  if(error){
   document.getElementById("loading").textContent="تعذر تحميل المنتجات. حاول تحديث الصفحة.";
-  console.error(error);return;
+  console.error(error);
+  return;
  }
  products=data||[];
  document.getElementById("loading").textContent=products.length?"":"لا توجد منتجات حالياً.";
@@ -179,6 +187,7 @@ function openProduct(id){
  if(!selectedProduct)return;
  selectedColor="";
  const p=selectedProduct;
+
  document.getElementById("productDetails").innerHTML=`
   ${p.image_url?`<img src="${safe(p.image_url)}" alt="${safe(p.name)}">`:""}
   <h2 style="color:#d9b65c">${safe(p.name)}</h2>
@@ -209,10 +218,12 @@ function closeProduct(){
 
 function addCustomizedProduct(){
  if(!selectedProduct)return;
+
  const other=document.getElementById("otherColor").value.trim();
  const request=document.getElementById("productRequest").value.trim();
  const color=other||selectedColor;
  const customization=[color?"اللون: "+color:"",request].filter(Boolean).join(" - ");
+
  cart.push({
   key:Date.now()+Math.random(),
   id:selectedProduct.id,
@@ -221,6 +232,7 @@ function addCustomizedProduct(){
   qty:1,
   customization
  });
+
  renderCart();
  closeProduct();
  document.getElementById("shoppingCart").scrollIntoView({behavior:"smooth"});
@@ -250,27 +262,48 @@ function renderCart(){
    <button onclick="changeQty('${p.key}',1)">+</button>
    <button class="danger" onclick="removeCartItem('${p.key}')">حذف</button>
   </div>`).join(""):"السلة فارغة";
+
  document.getElementById("total").textContent=total;
 }
 
 async function sendOrder(){
- if(!cart.length){alert("أضف منتجاً أولاً");return;}
+ if(!cart.length){
+  alert("أضف منتجاً أولاً");
+  return;
+ }
+
  const name=document.getElementById("customerName").value.trim();
  const phone=document.getElementById("customerPhone").value.trim();
  const extra=document.getElementById("customization").value.trim();
- if(!name||!phone){alert("اكتب الاسم ورقم الهاتف");return;}
+
+ if(!name||!phone){
+  alert("اكتب الاسم ورقم الهاتف");
+  return;
+ }
 
  const total=cart.reduce((s,p)=>s+p.price*p.qty,0);
  const button=document.getElementById("orderButton");
+
  button.disabled=true;
  button.textContent="جاري تسجيل الطلب...";
 
+ const orderNumber=makeOrderNumber();
+
  const orderItems=cart.map(p=>({
-  product_id:p.id,name:p.name,price:p.price,quantity:p.qty,
+  product_id:p.id,
+  name:p.name,
+  price:p.price,
+  quantity:p.qty,
   customization:p.customization
  }));
+
+ const productNotes=cart.map(p=>
+  p.customization?p.name+": "+p.customization:""
+ ).filter(Boolean);
+
  const fullCustomization=[
-  ...cart.map(p=>p.customization? p.name+": "+p.customization:"").filter(Boolean),
+  "رقم المتابعة: "+orderNumber,
+  ...productNotes,
   extra
  ].filter(Boolean).join(" | ");
 
@@ -291,16 +324,30 @@ async function sendOrder(){
   return;
  }
 
- const msg="طلب جديد من متجر اليوسف\n"+
- "الاسم: "+name+"\nالهاتف: "+phone+"\n"+
- cart.map(p=>p.name+" - العدد: "+p.qty+" - "+p.price*p.qty+
- (p.customization?" ("+p.customization+")":"")).join("\n")+
- "\nالإجمالي: "+total+" جنيه\nملاحظات إضافية: "+extra;
+ const msg=
+  "طلب جديد من متجر اليوسف\n"+
+  "رقم المتابعة: "+orderNumber+"\n"+
+  "الاسم: "+name+"\n"+
+  "الهاتف: "+phone+"\n"+
+  cart.map(p=>
+   p.name+" - العدد: "+p.qty+" - "+p.price*p.qty+" جنيه"+
+   (p.customization?" ("+p.customization+")":"")
+  ).join("\n")+
+  "\nالإجمالي: "+total+" جنيه"+
+  "\nملاحظات إضافية: "+(extra||"لا يوجد");
 
- window.open("https://wa.me/"+WHATSAPP+"?text="+encodeURIComponent(msg),"_blank");
- alert("تم تسجيل الطلب. أكمل إرسال الرسالة على واتساب.");
+ const whatsappUrl="https://wa.me/"+WHATSAPP+"?text="+encodeURIComponent(msg);
+ window.open(whatsappUrl,"_blank");
+
+ alert("تم تسجيل الطلب بنجاح. رقم المتابعة: "+orderNumber+"\nأكمل إرسال الرسالة على واتساب.");
+
  cart=[];
  renderCart();
+
+ document.getElementById("customerName").value="";
+ document.getElementById("customerPhone").value="";
+ document.getElementById("customization").value="";
+
  button.disabled=false;
  button.textContent="تأكيد الطلب عبر واتساب";
 }
@@ -309,14 +356,26 @@ async function adminLogin(){
  const email=document.getElementById("adminEmail").value.trim();
  const password=document.getElementById("adminPassword").value;
  const msg=document.getElementById("loginMessage");
- if(!email||!password){msg.textContent="اكتب البريد الإلكتروني وكلمة المرور.";return;}
+
+ if(!email||!password){
+  msg.textContent="اكتب البريد الإلكتروني وكلمة المرور.";
+  return;
+ }
+
  msg.textContent="جاري تسجيل الدخول...";
  const {data,error}=await db.auth.signInWithPassword({email,password});
- if(error){msg.textContent="تعذر تسجيل الدخول. راجع البيانات.";return;}
+
+ if(error){
+  msg.textContent="تعذر تسجيل الدخول. راجع البيانات.";
+  return;
+ }
+
  if(data.user.id!==OWNER_ID){
   await db.auth.signOut();
-  msg.textContent="هذا الحساب غير مصرح له بإدارة المتجر.";return;
+  msg.textContent="هذا الحساب غير مصرح له بإدارة المتجر.";
+  return;
  }
+
  document.getElementById("loginBox").classList.add("hidden");
  document.getElementById("adminPanel").classList.remove("hidden");
  msg.textContent="";
@@ -338,7 +397,11 @@ function showAdminSection(id){
 
 async function loadAdminProducts(){
  const {data,error}=await db.from("products").select("*").order("id");
- if(error){alert("تعذر تحميل المنتجات");return;}
+ if(error){
+  alert("تعذر تحميل المنتجات");
+  return;
+ }
+
  document.getElementById("adminProductsList").innerHTML=(data||[]).map(p=>`
  <div class="admin-product">
   <b>${safe(p.name)}</b> - ${Number(p.price)} جنيه
@@ -354,20 +417,35 @@ async function saveProduct(){
  const description=document.getElementById("productDescription").value.trim();
  const file=document.getElementById("productImage").files[0];
  const msg=document.getElementById("productMessage");
- if(!name||!Number.isFinite(price)||price<0){msg.textContent="اكتب اسم المنتج وسعراً صحيحاً.";return;}
+
+ if(!name||!Number.isFinite(price)||price<0){
+  msg.textContent="اكتب اسم المنتج وسعراً صحيحاً.";
+  return;
+ }
+
  msg.textContent="جاري الحفظ...";
  let imageUrl=null;
 
  if(file){
-  if(file.size>5*1024*1024){msg.textContent="حجم الصورة يجب ألا يتجاوز 5 ميجا.";return;}
+  if(file.size>5*1024*1024){
+   msg.textContent="حجم الصورة يجب ألا يتجاوز 5 ميجا.";
+   return;
+  }
+
   const ext=(file.name.split(".").pop()||"jpg").toLowerCase();
   const path=Date.now()+"-"+Math.random().toString(36).slice(2)+"."+ext;
   const {error:uploadError}=await db.storage.from("product-images").upload(path,file,{upsert:false});
-  if(uploadError){msg.textContent="فشل رفع الصورة. تأكد من نوعها وحجمها.";return;}
+
+  if(uploadError){
+   msg.textContent="فشل رفع الصورة. تأكد من نوعها وحجمها.";
+   return;
+  }
+
   imageUrl=db.storage.from("product-images").getPublicUrl(path).data.publicUrl;
  }
 
  let result;
+
  if(editingId!==null){
   const updateData={name,price,description};
   if(imageUrl)updateData.image_url=imageUrl;
@@ -375,10 +453,13 @@ async function saveProduct(){
  }else{
   result=await db.from("products").insert([{name,price,description,image_url:imageUrl}]);
  }
+
  if(result.error){
   console.error(result.error);
-  msg.textContent="تعذر حفظ المنتج. راجع صلاحيات قاعدة البيانات.";return;
+  msg.textContent="تعذر حفظ المنتج. راجع صلاحيات قاعدة البيانات.";
+  return;
  }
+
  msg.textContent="تم حفظ المنتج بنجاح.";
  cancelEdit();
  await loadProducts();
@@ -388,6 +469,7 @@ async function saveProduct(){
 function editProduct(id){
  const p=products.find(x=>Number(x.id)===Number(id));
  if(!p)return;
+
  editingId=p.id;
  document.getElementById("productName").value=p.name||"";
  document.getElementById("productPrice").value=p.price;
@@ -406,8 +488,13 @@ function cancelEdit(){
 
 async function deleteProduct(id){
  if(!confirm("هل تريد حذف هذا المنتج؟"))return;
+
  const {error}=await db.from("products").delete().eq("id",id);
- if(error){alert("تعذر حذف المنتج.");return;}
+ if(error){
+  alert("تعذر حذف المنتج.");
+  return;
+ }
+
  await loadProducts();
  await loadAdminProducts();
 }
@@ -415,19 +502,35 @@ async function deleteProduct(id){
 async function loadOrders(){
  const box=document.getElementById("ordersList");
  box.textContent="جاري تحميل الطلبات...";
+
  const {data,error}=await db.from("orders").select("*").order("created_at",{ascending:false});
- if(error){box.textContent="تعذر تحميل الطلبات. تأكد من تسجيل الدخول.";return;}
- if(!data||!data.length){box.textContent="لا توجد طلبات لحد الآن.";return;}
+
+ if(error){
+  box.textContent="تعذر تحميل الطلبات. تأكد من تسجيل الدخول.";
+  return;
+ }
+
+ if(!data||!data.length){
+  box.textContent="لا توجد طلبات لحد الآن.";
+  return;
+ }
+
  box.innerHTML=data.map(o=>{
   const items=Array.isArray(o.items)?o.items:[];
   const date=o.created_at?new Date(o.created_at).toLocaleString("ar-EG"):"";
+  const trackingMatch=String(o.customization||"").match(/رقم المتابعة:\s*(ALY-[A-Z0-9-]+)/);
+  const trackingNumber=trackingMatch?trackingMatch[1]:"غير متوفر";
+
   return `<div class="order">
    <h3>طلب رقم ${safe(o.id)}</h3>
+   <p style="color:#d9b65c;font-weight:bold">رقم المتابعة: ${safe(trackingNumber)}</p>
    <p>العميل: ${safe(o.customer_name)}</p>
    <p>الهاتف: ${safe(o.customer_phone)}</p>
    <p>التاريخ: ${safe(date)}</p>
-   <p>${items.map(p=>safe(p.name)+" × "+safe(p.quantity)+" - "+safe(p.price)+" جنيه"+
-    (p.customization?" ("+safe(p.customization)+")":"")).join("<br>")}</p>
+   <p>${items.map(p=>
+    safe(p.name)+" × "+safe(p.quantity)+" - "+safe(p.price)+" جنيه"+
+    (p.customization?" ("+safe(p.customization)+")":"")
+   ).join("<br>")}</p>
    <p>ملاحظات الطلب: ${safe(o.customization||"لا يوجد")}</p>
    <h3>الإجمالي: ${Number(o.total)} جنيه</h3>
    <label>حالة الطلب</label>
@@ -442,13 +545,20 @@ async function loadOrders(){
 
 async function updateOrderStatus(id,status){
  if(!["جديد","جاري التجهيز","تم التسليم"].includes(status))return;
+
  const {error}=await db.from("orders").update({status}).eq("id",id);
- if(error){alert("تعذر تحديث حالة الطلب.");return;}
+
+ if(error){
+  alert("تعذر تحديث حالة الطلب.");
+  return;
+ }
+
  alert("تم تحديث حالة الطلب.");
 }
 
 async function checkAdminSession(){
  const {data}=await db.auth.getSession();
+
  if(data.session&&data.session.user.id===OWNER_ID){
   document.getElementById("loginBox").classList.add("hidden");
   document.getElementById("adminPanel").classList.remove("hidden");
@@ -461,5 +571,5 @@ loadProducts();
 checkAdminSession();
 </script>
 </body>
-</html>
-
+                                                               </html>
+ 
